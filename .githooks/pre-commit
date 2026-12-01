@@ -1,18 +1,20 @@
 #!/bin/sh
-# waypoint-hook-version: 1
+# waypoint-hook-version: 2
 # waypoint pre-commit 훅. waypoint 플러그인의 githooks/pre-commit 사본이다.
 # 이 파일을 직접 고치지 말고 플러그인의 것으로 바꾼다(둘째 줄의 버전이 낮으면 세션 시작 때 경고가 나온다).
 #
 # - 레포의 index에 docs/waypoint/STATUS.md가 없으면 아무것도 하지 않는다.
-# - 커밋에 STATUS.md나 DECISIONS.md가 있을 때만 검사한다. 검사 대상은 작업 트리가 아니라 커밋될 내용(index)이다.
+# - 커밋에 STATUS.md, DECISIONS.md, AUTO.md 가운데 하나가 있을 때만 검사한다. 검사 대상은 작업 트리가 아니라 커밋될 내용(index)이다.
 #   - 검사 1(커밋 위치): 기본 브랜치에서만 커밋한다. detached HEAD도 거부한다.
 #     단, 기본 브랜치를 rebase하는 중(HEAD가 분리됨)이면 그 브랜치에서 커밋하는 것으로 본다.
 #     WAYPOINT_ALLOW_BRANCH_STATUS=1이면 이 검사만 건너뛴다(절차 M의 STATUS 변환 커밋 전용).
 #   - 검사 2(STATUS 형식): STATUS.md가 커밋에 있으면 아래 wp_status_check로 검사한다.
+#   - AUTO.md(자동 진행 기준)는 검사 1만 받는다(자동 모드 설계 docs/superpowers/specs/2026-11-30-auto-mode-design.md 5.15절).
 # 자세히: waypoint:git 「pre-commit 검사」, 설계 docs/superpowers/specs/2026-11-25-status-cleanup-design.md 5.5절(waypoint 레포).
 
 WP_S=docs/waypoint/STATUS.md
 WP_D=docs/waypoint/DECISIONS.md
+WP_A=docs/waypoint/AUTO.md
 
 # wp_index_ids: index에서 docs/waypoint 아래 .md 파일의 frontmatter id: 를 "<docs/waypoint 기준 경로><TAB><id>"로 출력한다.
 # frontmatter는 1행의 --- 부터 다음 --- 까지다. 사용자 설정(색, column, 패턴 종류, 경로 따옴표)에 영향받지 않게 옵션을 고정한다.
@@ -197,10 +199,11 @@ END {
 git cat-file -e ":$WP_S" 2>/dev/null || exit 0
 
 wp_changed=$(git diff --cached --name-only)
-wp_has_s=; wp_has_d=
+wp_has_s=; wp_has_d=; wp_has_a=
 printf '%s\n' "$wp_changed" | grep -qxF "$WP_S" && wp_has_s=1
 printf '%s\n' "$wp_changed" | grep -qxF "$WP_D" && wp_has_d=1
-[ -n "$wp_has_s$wp_has_d" ] || exit 0
+printf '%s\n' "$wp_changed" | grep -qxF "$WP_A" && wp_has_a=1
+[ -n "$wp_has_s$wp_has_d$wp_has_a" ] || exit 0
 
 if [ "${WAYPOINT_ALLOW_BRANCH_STATUS:-}" != 1 ]; then
   wp_br=$(git symbolic-ref -q --short HEAD) || wp_br=
@@ -219,7 +222,7 @@ if [ "${WAYPOINT_ALLOW_BRANCH_STATUS:-}" != 1 ]; then
     done
   fi
   if [ -z "$wp_br" ] || ! wp_is_default "$wp_br"; then
-    echo "pre-commit: STATUS.md·DECISIONS.md는 메인 체크아웃의 기본 브랜치에서 커밋한다(현재 ${wp_where:-detached HEAD}, 기본 브랜치: $(wp_default_desc)). waypoint:git 「문서 커밋 흐름」을 따른다." >&2
+    echo "pre-commit: STATUS.md·DECISIONS.md·AUTO.md는 메인 체크아웃의 기본 브랜치에서 커밋한다(현재 ${wp_where:-detached HEAD}, 기본 브랜치: $(wp_default_desc)). waypoint:git 「문서 커밋 흐름」을 따른다." >&2
     exit 1
   fi
 fi
